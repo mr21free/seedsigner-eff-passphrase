@@ -1,5 +1,9 @@
 # Build an offline, airgapped Bitcoin signing device for less than $50!
 
+> **This is a fork** of [SeedSigner](https://github.com/SeedSigner/seedsigner) that adds
+> EFF Diceware-assisted passphrase entry and uppercase mnemonic display. See
+> [docs/eff_passphrase_entry.md](docs/eff_passphrase_entry.md) for what's new and how to build/run it.
+
 ![Image of SeedSigners in Mini Pill Enclosures](docs/img/Mini_Pill_Main_Photo.jpg)
 
 ---------------

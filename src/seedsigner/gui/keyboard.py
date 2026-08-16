@@ -183,7 +183,8 @@ class Keyboard:
                  additional_keys=[KEY_BACKSPACE],
                  auto_wrap=[WRAP_TOP, WRAP_BOTTOM, WRAP_LEFT, WRAP_RIGHT],
                  render_now=True,
-                 highlight_color: str = GUIConstants.ACCENT_COLOR):
+                 highlight_color: str = GUIConstants.ACCENT_COLOR,
+                 display_uppercase: bool = False):
         """
             `auto_wrap` specifies which edges the keyboard is allowed to loop back when
             navigating past the end.
@@ -247,7 +248,8 @@ class Keyboard:
                     self.selected_key["y"] = i
                     self.selected_key["x"] = cur_index_x
                 cur_row.append(self.Key(
-                    letter=letter,
+                    letter=letter.upper() if display_uppercase else letter,
+                    code=letter,
                     screen_x=cur_x,
                     screen_y=cur_y,
                     index_x=cur_index_x,

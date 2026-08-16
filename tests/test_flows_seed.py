@@ -42,9 +42,11 @@ class TestSeedFlows(FlowTest):
             FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
             FlowStep(scan_views.ScanView, before_run=load_seed_into_decoder),  # simulate read SeedQR; ret val is ignored
             FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedAddPassphraseModeSelectView, button_data_selection=seed_views.SeedAddPassphraseModeSelectView.FREEFORM),
             FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase", is_back_button=True)),
             FlowStep(seed_views.SeedAddPassphraseExitDialogView, button_data_selection=seed_views.SeedAddPassphraseExitDialogView.DISCARD),
             FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedAddPassphraseModeSelectView, button_data_selection=seed_views.SeedAddPassphraseModeSelectView.FREEFORM),
             FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase", is_back_button=True)),
             FlowStep(seed_views.SeedAddPassphraseExitDialogView, button_data_selection=seed_views.SeedAddPassphraseExitDialogView.EDIT),
             FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase")),
@@ -53,6 +55,88 @@ class TestSeedFlows(FlowTest):
             FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
             FlowStep(seed_views.SeedOptionsView),
         ])
+
+
+    def test_eff_passphrase_entry_flow(self):
+        """
+        Opting for the EFF wordlist passphrase entry mode should walk through one
+        SeedAddPassphraseEFFEntryView per word (including a hyphenated word, to
+        exercise the 27-key alphabet) and land on a single-spaced, uppercase
+        passphrase.
+        """
+        settings = Settings.get_instance()
+        settings.set_value(SettingsConstants.SETTING__PASSPHRASE_EFF_WORD_COUNT, 3)
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_seed_into_decoder),  # simulate read SeedQR; ret val is ignored
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedAddPassphraseModeSelectView, button_data_selection=seed_views.SeedAddPassphraseModeSelectView.EFF_WORDLIST),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="abacus"),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="drop-down"),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="zoologist"),
+            FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
+            FlowStep(seed_views.SeedOptionsView),
+        ])
+
+        seed = self.controller.storage.seeds[0]
+        assert seed.passphrase == "ABACUS DROP-DOWN ZOOLOGIST"
+        assert self.controller.storage.pending_passphrase_words_length == 0
+
+
+    def test_eff_passphrase_edit_routes_back_to_eff_entry(self):
+        """
+        Regression guard: a passphrase built via the EFF wordlist mode must route back
+        to SeedAddPassphraseEFFEntryView (not the free-form SeedAddPassphraseView) when
+        the user hits "Edit" on the review screen, and the pending words must be
+        pre-seeded from the existing passphrase.
+        """
+        settings = Settings.get_instance()
+        settings.set_value(SettingsConstants.SETTING__PASSPHRASE_EFF_WORD_COUNT, 3)
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_seed_into_decoder),  # simulate read SeedQR; ret val is ignored
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedAddPassphraseModeSelectView, button_data_selection=seed_views.SeedAddPassphraseModeSelectView.EFF_WORDLIST),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="abacus"),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="drop-down"),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="zoologist"),
+            FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.EDIT),
+            # Edit re-enters via the EFF entry screen (not the free-form keyboard),
+            # pre-seeded word-by-word from the existing passphrase; simulate changing
+            # just the last word.
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="abacus"),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="drop-down"),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value="felt-tip"),
+            FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
+            FlowStep(seed_views.SeedOptionsView),
+        ])
+
+        seed = self.controller.storage.seeds[0]
+        assert seed.passphrase == "ABACUS DROP-DOWN FELT-TIP"
+
+
+    def test_eff_passphrase_back_button_at_word_zero_discards(self):
+        """
+        Hitting the back button on the very first EFF passphrase word should discard
+        the pending words and the entry mode, returning to the mode-select screen
+        (mirrors SeedMnemonicEntryView's same behavior for the first mnemonic word).
+        """
+        settings = Settings.get_instance()
+        settings.set_value(SettingsConstants.SETTING__PASSPHRASE_EFF_WORD_COUNT, 3)
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_seed_into_decoder),  # simulate read SeedQR; ret val is ignored
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedAddPassphraseModeSelectView, button_data_selection=seed_views.SeedAddPassphraseModeSelectView.EFF_WORDLIST),
+            FlowStep(seed_views.SeedAddPassphraseEFFEntryView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(seed_views.SeedAddPassphraseModeSelectView),
+        ])
+
+        assert self.controller.storage.pending_passphrase_words_length == 0
+        assert self.controller.storage.get_passphrase_entry_mode() is None
 
 
     def test_mnemonic_entry_flow(self):
@@ -150,6 +234,7 @@ class TestSeedFlows(FlowTest):
                 if custom_extension:
                     sequence += [
                         FlowStep(seed_views.SeedFinalizeView, screen_return_value=1),  # The passphrase / custom extension button is dynamic so there's no constant to refer to here
+                        FlowStep(seed_views.SeedAddPassphraseModeSelectView, button_data_selection=seed_views.SeedAddPassphraseModeSelectView.FREEFORM),
                         FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase=custom_extension)),  # This is a one-off oddity where the Screen returns dict instead of int | str
                         FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
                         FlowStep(seed_views.SeedOptionsView),

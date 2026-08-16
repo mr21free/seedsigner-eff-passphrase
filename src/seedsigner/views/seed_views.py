@@ -11,6 +11,7 @@ from seedsigner.gui.components import FontAwesomeIconConstants, SeedSignerIconCo
 from seedsigner.gui.screens import (RET_CODE__BACK_BUTTON, ButtonListScreen,
     WarningScreen, DireWarningScreen, seed_screens)
 from seedsigner.gui.screens.screen import ButtonOption
+from seedsigner.models.eff_wordlist import get_eff_wordlist
 from seedsigner.models.encode_qr import CompactSeedQrEncoder, GenericStaticQrEncoder, SeedQrEncoder, SpecterXPubQrEncoder, StaticXpubQrEncoder, UrXpubQrEncoder
 from seedsigner.models.qr_type import QRType
 from seedsigner.models.seed import Seed
@@ -223,6 +224,7 @@ class SeedMnemonicEntryView(View):
             title=_("Seed Word #{}").format(self.cur_word_index + 1),  # Human-readable 1-indexing!
             initial_letters=list(self.cur_word) if self.cur_word else ["a"],
             wordlist=Seed.get_wordlist(wordlist_language_code=self.settings.get_value(SettingsConstants.SETTING__WORDLIST_LANGUAGE)),
+            display_uppercase=True,
         )
 
         if ret == RET_CODE__BACK_BUTTON:
@@ -337,10 +339,88 @@ class SeedFinalizeView(View):
             return Destination(SeedOptionsView, view_args={"seed_num": seed_num}, clear_history=True)
 
         elif button_data[selected_menu_num] == self.PASSPHRASE:
-            return Destination(SeedAddPassphraseView)
+            return Destination(SeedAddPassphraseModeSelectView)
 
         elif selected_menu_num == RET_CODE__BACK_BUTTON:
             return Destination(BackStackView)
+
+
+
+class SeedAddPassphraseModeSelectView(View):
+    FREEFORM = ButtonOption("Free-form entry")
+    EFF_WORDLIST = ButtonOption("EFF wordlist")
+
+    def __init__(self):
+        super().__init__()
+        self.seed = self.controller.storage.get_pending_seed()
+
+
+    def run(self):
+        button_data = [self.FREEFORM, self.EFF_WORDLIST]
+
+        selected_menu_num = self.run_screen(
+            ButtonListScreen,
+            title=_("Passphrase Entry"),
+            is_button_text_centered=False,
+            button_data=button_data,
+        )
+
+        if selected_menu_num == RET_CODE__BACK_BUTTON:
+            return Destination(BackStackView)
+
+        elif button_data[selected_menu_num] == self.FREEFORM:
+            self.controller.storage.set_passphrase_entry_mode(SettingsConstants.PASSPHRASE_ENTRY_MODE__FREEFORM)
+            return Destination(SeedAddPassphraseView)
+
+        elif button_data[selected_menu_num] == self.EFF_WORDLIST:
+            self.controller.storage.set_passphrase_entry_mode(SettingsConstants.PASSPHRASE_ENTRY_MODE__EFF_WORDLIST)
+            num_words = self.settings.get_value(SettingsConstants.SETTING__PASSPHRASE_EFF_WORD_COUNT)
+            self.controller.storage.init_pending_passphrase_words(num_words=num_words)
+            return Destination(SeedAddPassphraseEFFEntryView)
+
+
+
+class SeedAddPassphraseEFFEntryView(View):
+    def __init__(self, cur_word_index: int = 0):
+        super().__init__()
+        self.cur_word_index = cur_word_index
+        self.cur_word = self.controller.storage.get_pending_passphrase_word(cur_word_index)
+
+
+    def run(self):
+        ret = self.run_screen(
+            seed_screens.SeedMnemonicEntryScreen,
+            # TRANSLATOR_NOTE: Inserts the word number (e.g. "Passphrase Word #6")
+            title=_("Passphrase Word #{}").format(self.cur_word_index + 1),  # Human-readable 1-indexing!
+            # Words are stored uppercased (see below); lowercase them back for the
+            # letter-matching logic, which compares against the lowercase EFF wordlist.
+            initial_letters=list(self.cur_word.lower()) if self.cur_word else ["a"],
+            wordlist=get_eff_wordlist(),
+            alphabet="abcdefghijklmnopqrstuvwxyz-",
+            display_uppercase=True,
+        )
+
+        if ret == RET_CODE__BACK_BUTTON:
+            if self.cur_word_index > 0:
+                return Destination(BackStackView)
+            else:
+                self.controller.storage.discard_pending_passphrase_words()
+                self.controller.storage.set_passphrase_entry_mode(None)
+                return Destination(SeedAddPassphraseModeSelectView)
+
+        # `ret` is our new passphrase word. Store it uppercased: unlike a BIP-39
+        # mnemonic word, passphrase text is case-sensitive and must match what's
+        # engraved on a metal backup plate.
+        self.controller.storage.update_pending_passphrase_word(ret.upper(), self.cur_word_index)
+
+        if self.cur_word_index == self.controller.storage.pending_passphrase_words_length - 1:
+            # That was the last word; build the final passphrase and move on.
+            seed = self.controller.storage.get_pending_seed()
+            seed.set_passphrase(self.controller.storage.build_passphrase_from_pending_words())
+            self.controller.storage.discard_pending_passphrase_words()
+            return Destination(SeedReviewPassphraseView)
+
+        return Destination(SeedAddPassphraseEFFEntryView, view_args={"cur_word_index": self.cur_word_index + 1})
 
 
 
@@ -406,8 +486,9 @@ class SeedAddPassphraseExitDialogView(View):
 
         elif button_data[selected_menu_num] == self.DISCARD:
             self.seed.set_passphrase("")
+            self.controller.storage.set_passphrase_entry_mode(None)
             return Destination(SeedFinalizeView)
-        
+
 
 
 class SeedReviewPassphraseView(View):
@@ -445,8 +526,14 @@ class SeedReviewPassphraseView(View):
         )
 
         if button_data[selected_menu_num] == self.EDIT:
-            return Destination(SeedAddPassphraseView)
-        
+            if self.controller.storage.get_passphrase_entry_mode() == SettingsConstants.PASSPHRASE_ENTRY_MODE__EFF_WORDLIST:
+                # Pre-seed the pending words from the current passphrase so Edit
+                # doesn't force a full re-entry from scratch.
+                self.controller.storage.init_pending_passphrase_words(initial_words=self.seed.passphrase.split(" "))
+                return Destination(SeedAddPassphraseEFFEntryView)
+            else:
+                return Destination(SeedAddPassphraseView)
+
         elif button_data[selected_menu_num] == self.DONE:
             seed_num = self.controller.storage.finalize_pending_seed()
             return Destination(SeedOptionsView, view_args={"seed_num": seed_num}, clear_history=True)
