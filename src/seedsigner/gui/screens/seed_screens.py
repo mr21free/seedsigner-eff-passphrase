@@ -25,18 +25,24 @@ logger = logging.getLogger(__name__)
 class SeedMnemonicEntryScreen(BaseTopNavScreen):
     initial_letters: list = None
     wordlist: list = None
+    alphabet: str = "abcdefghijklmnopqrstuvwxyz"
+    display_uppercase: bool = False
+
+    def _display(self, s: str) -> str:
+        return s.upper() if self.display_uppercase else s
+
 
     def __post_init__(self):
         super().__post_init__()
 
-        self.possible_alphabet = "abcdefghijklmnopqrstuvwxyz"
+        self.possible_alphabet = self.alphabet
 
-        # Measure the width required to display the longest word in the English bip39
-        # wordlist.
-        # TODO: If we ever support other wordlist languages, adjust accordingly.
+        # Measure the width required to display the longest word in the given
+        # wordlist (e.g. bip39 English or the EFF Diceware wordlist).
         matches_list_highlight_font_name = GUIConstants.FIXED_WIDTH_EMPHASIS_FONT_NAME
         matches_list_highlight_font_size = GUIConstants.get_button_font_size() + 4
-        (left, top, right, bottom) = Fonts.get_font(matches_list_highlight_font_name, matches_list_highlight_font_size).getbbox("mushroom", anchor="ls")
+        longest_word = max(self.wordlist, key=len)
+        (left, top, right, bottom) = Fonts.get_font(matches_list_highlight_font_name, matches_list_highlight_font_size).getbbox(self._display(longest_word), anchor="ls")
         matches_list_max_text_width = right - left
         matches_list_button_width = matches_list_max_text_width + 2*GUIConstants.COMPONENT_PADDING
 
@@ -48,7 +54,6 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
         self.arrow_up_is_active = False
         self.arrow_down_is_active = False
 
-        # TODO: support other BIP39 languages/charsets
         self.keyboard = Keyboard(
             draw=self.image_draw,
             charset=self.possible_alphabet,
@@ -60,7 +65,8 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
                 GUIConstants.EDGE_PADDING + self.keyboard_width,
                 self.canvas_height
             ),
-            auto_wrap=[Keyboard.WRAP_LEFT, Keyboard.WRAP_RIGHT]
+            auto_wrap=[Keyboard.WRAP_LEFT, Keyboard.WRAP_RIGHT],
+            display_uppercase=self.display_uppercase,
         )
 
         self.text_entry_display = TextEntryDisplay(
@@ -72,7 +78,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
                 text_entry_display_y + text_entry_display_height
             ),
             is_centered=False,
-            cur_text="".join(self.initial_letters)
+            cur_text=self._display("".join(self.initial_letters))
         )
 
         self.letters = self.initial_letters
@@ -145,7 +151,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
             # remove duplicates and keep order
             self.possible_alphabet = list(dict.fromkeys(possible_letters))[:]
         else:
-            self.possible_alphabet = "abcdefghijklmnopqrstuvwxyz"
+            self.possible_alphabet = self.alphabet
             self.possible_words = []
 
 
@@ -214,7 +220,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
                 # else draw the nth row
                 draw.text(
                     (word_indent, self.cur_y),
-                    self.possible_words[i],
+                    self._display(self.possible_words[i]),
                     fill="#ddd",
                     font=self.word_font,
                     anchor="ls",
@@ -233,7 +239,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
         )
 
         # Now render the buttons over the matches list
-        self.matches_list_highlight_button.text = self.possible_words[self.selected_possible_words_index]
+        self.matches_list_highlight_button.text = self._display(self.possible_words[self.selected_possible_words_index])
         self.matches_list_highlight_button.is_selected = True
         self.matches_list_highlight_button.render()
 
@@ -346,7 +352,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
                     # Animate the selection storage, then return the word to the caller
                     self.letters = list(final_selection + " ")
                     self.render_possible_matches(highlight_word=final_selection)
-                    self.text_entry_display.cur_text = ''.join(self.letters)
+                    self.text_entry_display.cur_text = self._display(''.join(self.letters))
                     self.text_entry_display.render()
                     self.renderer.show_image()
 
@@ -402,7 +408,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
                         pass
 
                 # Render the text entry display and cursor block
-                self.text_entry_display.cur_text = ''.join(self.letters)
+                self.text_entry_display.cur_text = self._display(''.join(self.letters))
                 self.text_entry_display.render()
 
                 # Update the right-hand possible matches area

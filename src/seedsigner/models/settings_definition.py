@@ -312,6 +312,11 @@ class SettingsConstants:
         # (WORDLIST_LANGUAGE__PORTUGUESE, "Português"),
     ]
 
+    # EFF Diceware passphrase entry
+    PASSPHRASE_ENTRY_MODE__FREEFORM = "freeform"
+    PASSPHRASE_ENTRY_MODE__EFF_WORDLIST = "eff"
+    ALL_PASSPHRASE_EFF_WORD_COUNTS = [(n, _mft(f"{n} words")) for n in range(6, 13)]
+
     # Individual SettingsEntry attr_names
     # Note: attr_names are internal constants; do not wrap for translation
     SETTING__LOCALE = "locale"
@@ -330,6 +335,7 @@ class SettingsConstants:
     SETTING__SCRIPT_TYPES = "script_types"
     SETTING__XPUB_DETAILS = "xpub_details"
     SETTING__PASSPHRASE = "passphrase"
+    SETTING__PASSPHRASE_EFF_WORD_COUNT = "passphrase_eff_word_count"
     SETTING__CAMERA_ROTATION = "camera_rotation"
     SETTING__COMPACT_SEEDQR = "compact_seedqr"
     SETTING__BIP85_CHILD_SEEDS = "bip85_child_seeds"
@@ -635,6 +641,15 @@ class SettingsDefinition:
                       visibility=SettingsConstants.VISIBILITY__ADVANCED,
                       selection_options=SettingsConstants.OPTIONS__ENABLED_DISABLED_REQUIRED,
                       default_value=SettingsConstants.OPTION__ENABLED),
+
+        SettingsEntry(category=SettingsConstants.CATEGORY__FEATURES,
+                      attr_name=SettingsConstants.SETTING__PASSPHRASE_EFF_WORD_COUNT,
+                      abbreviated_name="eff_words",
+                      display_name=_mft("EFF passphrase word count"),
+                      type=SettingsConstants.TYPE__SELECT_1,
+                      visibility=SettingsConstants.VISIBILITY__ADVANCED,
+                      selection_options=SettingsConstants.ALL_PASSPHRASE_EFF_WORD_COUNTS,
+                      default_value=8),
 
         SettingsEntry(category=SettingsConstants.CATEGORY__FEATURES,
                       attr_name=SettingsConstants.SETTING__CAMERA_ROTATION,
